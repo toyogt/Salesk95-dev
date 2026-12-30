@@ -13,7 +13,8 @@ async function operations(server) {
 // Share only the two public client settings with the browser.
 function publicConfig(mode) {
   const dir = fileURLToPath(new URL('../server', import.meta.url))
-  const env = loadEnv(mode, dir, 'SUPABASE_')
+  // Deployment builds contain no environment-specific credentials.
+  const env = mode === 'hosted' ? {} : loadEnv(mode, dir, 'SUPABASE_')
   const key = env.SUPABASE_ANON_KEY || ''
   if (key.startsWith('sb_secret_')) throw new Error('Use the public Supabase key for Sales.')
   if (key.split('.').length === 3) {

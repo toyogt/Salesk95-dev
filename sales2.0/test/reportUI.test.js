@@ -45,7 +45,8 @@ before(async () => {
       resolveId(id) { if (id === './live.js') return 'virtual:isolated-demo' },
       load(id) {
         if (id !== 'virtual:isolated-demo') return
-        return `export const supabase = { auth: {
+        return `export const previewOnly = false
+        export const supabase = { auth: {
           onAuthStateChange: () => ({ data:{subscription:{unsubscribe(){}}} }),
           getSession: async () => ({data:{session:null}})
         } }

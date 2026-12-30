@@ -1,0 +1,27 @@
+{
+  "name": "k95-sales-dev",
+  "version": "2.0.0",
+  "private": true,
+  "main": "hosting.mjs",
+  "engines": { "node": ">=22.13.0" },
+  "scripts": {
+    "build": "vite build sales2.0 --mode hosted",
+    "start": "node hosting.mjs",
+    "test": "node --test test/*.test.mjs && npm --prefix sales2.0 test"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.120.1",
+    "@vitejs/plugin-react": "6.3.1",
+    "acorn": "8.19.2",
+    "dotenv": "17.4.2",
+    "express": "5.2.1",
+    "nodemailer": "10.6.10",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "sql.js": "1.17.0",
+    "vite": "8.4.5"
+  },
+  "devDependencies": {
+    "jsdom": "29.1.1"
+  }
+}

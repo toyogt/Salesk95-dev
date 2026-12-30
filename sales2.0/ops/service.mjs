@@ -103,8 +103,7 @@ const payload=async req=>{
   for await (const chunk of req) { length+=chunk.length;if(length>8000000) bad('Request too large.');chunks.push(chunk) }
   return JSON.parse(Buffer.concat(chunks).toString()||'{}')
 }
-export function createOperations({memory=false}={}) {
-  const dir=join(homedir(),'.k95-sales2')
+export function createOperations({memory=false,dir=join(homedir(),'.k95-sales2'),allowLocalDemo=true}={}) {
   if(!memory) mkdirSync(dir,{recursive:true})
   const db=new DatabaseSync(memory?':memory:':join(dir,'operations.sqlite'))
   db.exec('CREATE TABLE IF NOT EXISTS records (id TEXT PRIMARY KEY, doc TEXT NOT NULL); CREATE TABLE IF NOT EXISTS deliveries (job TEXT, day TEXT, status TEXT, PRIMARY KEY(job,day)); CREATE TABLE IF NOT EXISTS audit (actor TEXT, action TEXT, ref TEXT, at TEXT)')
@@ -150,7 +149,7 @@ export function createOperations({memory=false}={}) {
         (req.headers.origin && new URL(req.headers.origin).host!==req.headers.host)) bad('Use the Sales app.')
       if (limit('ip:'+req.socket.remoteAddress,120)) {res.statusCode=429;return send({error:'Too many requests. Retry in one minute.'})}
       const input=await payload(req)
-      if (input.action==='demoQuery' && ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) return send(await runQuery(input))
+      if (allowLocalDemo && input.action==='demoQuery' && ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) return send(await runQuery(input))
       const actor=await verify(req.headers.authorization), user=actor.user
       const access=id=>permission(user,null,id,true)
       if (limit(user.email+':'+input.action,input.action==='ai'?6:40)) {res.statusCode=429;return send({error:'Rate limit reached. Retry in one minute.'})}

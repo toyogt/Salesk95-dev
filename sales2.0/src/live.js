@@ -3,9 +3,13 @@ import { createClient } from '@supabase/supabase-js'
 import { createSeedState, MODULES } from './data.js'
 import { createSalesTransport } from './salesTransport.js'
 
-const configured = Boolean(import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY)
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'https://demo.invalid'
-const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || 'demo'
+const hosted = globalThis.K95_SALES_CONFIG
+const project = hosted ? hosted.url : import.meta.env.VITE_SUPABASE_URL
+const publicKey = hosted ? hosted.key : import.meta.env.VITE_SUPABASE_ANON_KEY
+const configured = Boolean(project && publicKey)
+export const previewOnly = !configured && import.meta.env.MODE === 'hosted'
+const SUPABASE_URL = project || 'https://demo.invalid'
+const SUPABASE_ANON_KEY = publicKey || 'demo'
 
 function requireConnectionSettings() {
   if (!configured) throw new Error('For live sign-in, configure server/.env and restart the servers. The isolated demo is available without setup.')

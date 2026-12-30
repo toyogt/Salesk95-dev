@@ -1,4 +1,4 @@
-require('dotenv').config();
+if (require.main === module) require('dotenv').config();
 const express = require('express');
 const { lookup } = require('node:dns/promises');
 
@@ -75,20 +75,22 @@ app.all('/sales/proxy.php', express.raw({ type: '*/*', limit: '5mb' }), async (r
     }
   }
 
+  // Publishable keys go in apikey. Only JWTs are valid bearer credentials.
   const authorization = !healthCheck && typeof req.headers.authorization === 'string'
     ? req.headers.authorization
-    : `Bearer ${supabaseAnonKey}`;
+    : '';
   let contentType = req.headers['content-type'] || 'application/json';
   if (type === 'rest' && ['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method) && /^text\/plain/i.test(contentType)) {
     contentType = 'application/json';
   }
   const headers = {
     apikey: supabaseAnonKey,
-    authorization,
     accept: 'application/json',
     'content-type': contentType,
     prefer: req.headers.prefer || 'return=representation'
   };
+  if (authorization && !authorization.startsWith('Bearer sb_')) headers.authorization = authorization;
+  else if (!supabaseAnonKey.startsWith('sb_')) headers.authorization = `Bearer ${supabaseAnonKey}`;
   if (req.headers.range) headers.range = req.headers.range;
   if (req.headers['x-upsert']) headers['x-upsert'] = req.headers['x-upsert'];
   if (req.headers['cache-control']) headers['cache-control'] = req.headers['cache-control'];
@@ -96,6 +98,7 @@ app.all('/sales/proxy.php', express.raw({ type: '*/*', limit: '5mb' }), async (r
   try {
     const upstream = await fetch(target, {
       method: req.method,
+      redirect: 'error',
       headers,
       body: ['GET', 'HEAD'].includes(req.method) || !req.body?.length ? undefined : req.body,
       signal: AbortSignal.timeout(healthCheck ? 4000 : 30000)
@@ -120,12 +123,9 @@ app.all('/sales/proxy.php', express.raw({ type: '*/*', limit: '5mb' }), async (r
   }
 });
 
-app.get('/', (req, res) => {
-  res.redirect('http://localhost:5180/sales2.0/');
-});
-
 module.exports = app;
 if (require.main === module) {
+  app.get('/', (req, res) => res.redirect('http://localhost:5180/sales2.0/'));
   app.listen(PORT, '127.0.0.1', error => {
     if (error) {
       console.error('Local proxy server failed to start:', error.message);

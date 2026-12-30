@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import AuthScreen from './AuthScreen.jsx'
 import Icon from './Icons.jsx'
 import { createDemoState, MODULES, loadSandboxState, saveSandboxState } from './data.js'
-import { supabase, loadLiveState, persistLiveDiff, setAuthPersistence, checkConnection } from './live.js'
+import { supabase, loadLiveState, persistLiveDiff, setAuthPersistence, checkConnection, previewOnly } from './live.js'
 import { Badge, Button, Modal, SearchInput } from './ui.jsx'
 import { OperationsProvider } from './Operations.jsx'
 import './operations.css'
@@ -131,6 +131,10 @@ export default function App() {
   }
 
   useEffect(() => {
+    if (previewOnly) {
+      setMode('sandbox')
+      return
+    }
     let active = true
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (event === 'PASSWORD_RECOVERY' && active) {
@@ -315,7 +319,7 @@ export default function App() {
       <div className="brand-lockup"><span className="brand-mark">K<span>95</span></span><span><b>K95 FOODS</b><small>SALES PLATFORM</small></span><button className="mobile-close" aria-label="Close menu" onClick={() => setMobileNavOpen(false)}><Icon name="close" /></button></div>
       <div className="workspace-switch"><span className="workspace-dot" /><span><b>Sales workspace</b><small>{isLive ? 'Main database · Live account' : 'North India · Sandbox'}</small></span><Icon name="down" size={15} /></div>
       <nav className="side-nav">{NAV_GROUPS.map((group) => <div className={`nav-group ${expandedGroups[group.label] ? 'expanded' : 'collapsed'}`} key={group.label}><button className="nav-group-toggle" aria-expanded={Boolean(expandedGroups[group.label])} onClick={() => toggleGroup(group.label)}><span>{group.label}</span><Icon name="chevron" size={13} /></button>{expandedGroups[group.label] && group.links.filter((link) => link.id === 'dashboard' || accessFor(link.id).access !== 'none').map((link) => <button key={link.id} className={`nav-link ${page === link.id ? 'active' : ''}`} onClick={() => navigate(link.id)}><Icon name={link.icon} size={17} /><span>{link.label}</span>{link.id === 'stock_management' && state.orders.filter((order) => order.status === 'Pending').length > 0 && <em>{state.orders.filter((order) => order.status === 'Pending').length}</em>}</button>)}</div>)}</nav>
-      <div className="sidebar-bottom"><div className={`support-card ${isLive ? 'live-support-card' : ''}`}><span className="support-glow"><Icon name={isLive ? 'shield' : 'spark'} size={16} /></span><b>{isLive ? 'Connected to Sales' : 'Sales 2.0 sandbox'}</b><small>{isLive ? 'Existing account and database rules' : 'Isolated from production data'}</small>{isLive ? <button onClick={signOut}>Sign out <Icon name="arrow" size={14} /></button> : !isReader(currentUser) && <button onClick={() => setResetOpen(true)}>Reset demo workspace <Icon name="arrow" size={14} /></button>}</div><div className="sidebar-version"><span><i /> Running locally</span><small>Build 2.0.0 · {isLive ? 'Live data' : 'Preview'}</small></div></div>
+      <div className="sidebar-bottom"><div className={`support-card ${isLive ? 'live-support-card' : ''}`}><span className="support-glow"><Icon name={isLive ? 'shield' : 'spark'} size={16} /></span><b>{isLive ? 'Connected to Sales' : 'Sales 2.0 sandbox'}</b><small>{isLive ? 'Existing account and database rules' : 'Isolated from production data'}</small>{isLive ? <button onClick={signOut}>Sign out <Icon name="arrow" size={14} /></button> : !isReader(currentUser) && <button onClick={() => setResetOpen(true)}>Reset demo workspace <Icon name="arrow" size={14} /></button>}</div><div className="sidebar-version"><span><i /> {import.meta.env.MODE === 'hosted' ? 'Sales 2.0 dev' : 'Running locally'}</span><small>Build 2.0.0 · {isLive ? 'Live data' : 'Preview'}</small></div></div>
     </aside>
     <main className="main-shell">
       <header className="topbar"><div className="topbar-left"><button className="mobile-menu" aria-label="Open menu" onClick={() => setMobileNavOpen(true)}><Icon name="menu" /></button><div className="breadcrumb"><span>Workspace</span><Icon name="chevron" size={13} /><b>{titleFor(page)}</b></div></div><div className="topbar-right"><div className="global-search"><Icon name="search" size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search modules…" aria-label="Search modules" /><kbd>⌘ K</kbd>{searchResults.length > 0 && <div className="search-popover">{searchResults.map((result) => <button key={result.id} onClick={() => navigate(result.id)}><Icon name={result.icon} size={16} />{result.label}<Icon name="arrow" size={14} /></button>)}</div>}</div><button className="top-icon-button notification-trigger" aria-label="Notifications" onClick={() => setNotificationsOpen((open) => !open)}><Icon name="bell" size={18} />{unreadCount > 0 && <i>{unreadCount}</i>}</button><span className="topbar-divider" /><div className="profile-switch"><span className="avatar-main">{currentUser?.name.split(' ').map((part) => part[0]).join('').slice(0, 2)}</span><div><b>{currentUser?.name}</b><small>{currentRole?.name || 'User'} · {isLive ? 'Signed in' : 'Preview as'}</small></div>{isLive ? <button className="profile-signout" onClick={signOut}>Sign out</button> : <select aria-label="Preview as user" value={currentUserId} onChange={(event) => { setCurrentUserId(event.target.value); setPage('dashboard'); notify('Switched local role preview.', 'info') }}>{state.users.filter((user) => user.status === 'Active').map((user) => <option value={user.id} key={user.id}>{user.name}</option>)}</select>}</div></div></header>
