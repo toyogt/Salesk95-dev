@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import { isActiveRecord, todayISO } from './data.js'
 import { allAreas, isManager, isReader, validateEntry, visibleEntries } from './opsModel.js'
 import { Button, Field } from './ui.jsx'
+import { postSampleStock } from './stockCycle.js'
 
 const Context=createContext(null)
 export const useOperations=()=>useContext(Context)
@@ -47,7 +48,11 @@ export function OperationsProvider({user,state,setState,isLive,accessFor,client,
         if (remove && all.some(r=>r.chainId===record.id)) throw Error('Remove the PO assignments first.')
         const old=all.find(r=>r.id===record.id)
         const next=remove?null:validateEntry(record,user,old,all,todayISO(),accessFor,ids)
-        setState(prev=>({...prev,operations:[...(next?[next]:[]),...(prev.operations||[]).filter(r=>r.id!==record.id)]}))
+        setState(prev=>{
+          const updated=next ? postSampleStock(prev,next,todayISO()) : prev
+          const saved=next && updated!==prev ? {...next,posted:true} : next
+          return {...updated,operations:[...(saved?[saved]:[]),...(prev.operations||[]).filter(r=>r.id!==record.id)]}
+        })
       }
       notify(remove?'Removed from operations.':'Saved to '+(isLive?'Sales 2.0 operations.':'the demo workspace.'),'success')
       return true

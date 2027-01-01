@@ -42,6 +42,7 @@ export default function App({previewAccount,onPreviewSignOut}) {
   const [currentUserId, setCurrentUserId] = useState(() => previewAccount
     ? state.users.find(user => user.roleId === previewAccount.roleId)?.id : 'U-001')
   const [page, setPage] = useState('dashboard')
+  const [stockSelection,setStockSelection] = useState(null)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [expandedGroups, setExpandedGroups] = useState(() => Object.fromEntries(NAV_GROUPS.map((group) => [group.label, true])))
   const [notificationsOpen, setNotificationsOpen] = useState(false)
@@ -261,12 +262,13 @@ export default function App({previewAccount,onPreviewSignOut}) {
     return permission(currentUser, currentRole, moduleId, isLive || previewOnly)
   }
   function canEdit(moduleId) { return ['edit', 'write', 'manage', 'full'].includes(accessFor(moduleId).access) }
-  function navigate(next) {
+  function navigate(next,selection) {
     if (next !== 'dashboard' && accessFor(next).access === 'none') {
       notify('This module is not assigned to your account.', 'warning')
       setMobileNavOpen(false)
       return
     }
+    if (next==='stock_take') setStockSelection(selection || null)
     const containingGroup = NAV_GROUPS.find((group) => group.links.some((link) => link.id === next))
     if (containingGroup) setExpandedGroups((current) => ({ ...current, [containingGroup.label]: true }))
     if (next !== page) document.scrollingElement?.scrollTo?.(0, 0)
@@ -301,15 +303,15 @@ export default function App({previewAccount,onPreviewSignOut}) {
     const access = accessFor(page)
     if (page !== 'dashboard' && access.access === 'none') return <div className="restricted-card"><span><Icon name="shield" size={27} /></span><h2>Module access required</h2><p>Your account does not have permission to open {titleFor(page)}.</p><Button variant="primary" onClick={() => navigate('dashboard')}>Back to overview</Button></div>
     if (operationsPage || (page==='report_manager' && isReader(currentUser))) {
-      return <OperationsPage key={page+currentUserId} page={page} state={state} client={supabase} onNavigate={navigate} canEdit={canEdit(page)} />
+      return <OperationsPage key={page+currentUserId} page={page} state={state} client={supabase} onNavigate={navigate} stockSelection={stockSelection} canEdit={canEdit(page)} />
     }
     switch (page) {
       case 'order_form': return <OrderFormPage state={state} user={currentUser} canEdit={canEdit(page)} update={applyUpdate} notify={notify} logActivity={logActivity} isLive={isLive} />
       case 'visit_form': return <VisitPage state={state} user={currentUser} canEdit={canEdit(page)} update={applyUpdate} notify={notify} logActivity={logActivity} isLive={isLive} />
-      case 'stock_report': return <StockPage state={pageState} user={currentUser} canEdit={canEdit(page)} update={applyUpdate} notify={notify} logActivity={logActivity} />
+      case 'stock_report': return <StockPage state={pageState} orders={state.orders} user={currentUser} canEdit={canEdit(page)} update={applyUpdate} notify={notify} logActivity={logActivity} onNavigate={navigate} />
       case 'non_buyer_report': return <OutletsPage state={pageState} user={currentUser} canEdit={canEdit(page)} update={applyUpdate} notify={notify} logActivity={logActivity} />
       case 'daily_attendance': return <AttendancePage state={state} historyState={viewState} user={currentUser} canEdit={canEdit(page)} update={applyUpdate} notify={notify} logActivity={logActivity} isLive={isLive} />
-      case 'stock_management': return <OrderManagementPage state={pageState} user={currentUser} canEdit={canEdit(page)} update={applyUpdate} notify={notify} logActivity={logActivity} onNavigate={navigate} />
+      case 'stock_management': return <OrderManagementPage state={pageState} isLive={isLive} user={currentUser} canEdit={canEdit(page)} update={applyUpdate} notify={notify} logActivity={logActivity} onNavigate={navigate} />
       case 'payment_management': return <BeatPlanPage state={pageState} user={currentUser} />
       case 'team_report': return <TeamPage state={pageState} filters={filters} />
       case 'report_manager': return currentUser.roleId === 'admin' ? <AdminPanel state={state} update={applyUpdate} notify={notify} logActivity={logActivity} isLive={isLive} actingUserId={currentUserId} /> : <div className="restricted-card"><span><Icon name="shield" size={27} /></span><h2>Administrator access required</h2><p>Admin Control is only available to an administrator account.</p><Button variant="primary" onClick={() => navigate('dashboard')}>Back to overview</Button></div>

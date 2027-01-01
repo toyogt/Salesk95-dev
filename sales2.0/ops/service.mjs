@@ -52,7 +52,7 @@ async function model(input) {
   const endpoint=gemini?'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions':'https://api.openai.com/v1/chat/completions'
   const instructions={
     chat:'Answer only from the supplied report data. Describe gaps, rank actions and explain uncertainty. You have no actions or tools. Do not infer missing results.',
-    stock:'Read this stock sheet. Output only a JSON array of {"productId":"catalog ID","qty":integer,"label":"written name"}. Use only supplied IDs. Use null for an uncertain quantity or ID. Do not guess.',
+    stock:'Read this stock sheet. Output only a JSON array of {"productId":"catalog ID","boxes":integer,"loose":integer,"label":"written name"}. Extract full boxes and loose pieces separately. Use zero only if none, null for uncertain quantities or IDs. Use only supplied IDs. Never infer pack size from weight. Do not guess.',
     visit:'Describe visible products, quantity if legible, placement, and image clarity. Do not identify people or infer personal characteristics.',
     attendance:'Check only image clarity, lighting and framing. Do not identify, match, classify or score people or decide attendance.'
   }

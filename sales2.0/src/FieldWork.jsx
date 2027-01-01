@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { matches,groups,relations } from './decisionEngine.js'
 import { isManager,lower,allAuthors } from './opsModel.js'
-import { PhotoReview } from './Operations.jsx'
+import Stock from './DistributorStock.jsx'
+import {stockSchedule} from './stockCycle.js'
 import { isActiveRecord,todayISO } from './data.js'
 import { Button,Modal,Field } from './ui.jsx'
 import { col,ReportTable,num,money,time } from './ReportTable.jsx'
@@ -106,63 +107,20 @@ function Channels({report,ops,options,canEdit,canExport}) {
   </>
 }
 
-export function importCounts(result,products) {
-  if (!Array.isArray(result)) throw Error('Could not read a stock table. Enter quantities manually.')
-  const values={},unknown=[]
-  for (const row of result) {
-    const id=String(row.productId)
-    if (!products.some(p=>String(p.id)===id) || result.filter(r=>String(r.productId)===id).length!==1 || !Number.isInteger(row.qty) || row.qty<0) unknown.push(row.label||id)
-    else values[id]=String(row.qty)
-  }
-  return {values,unknown}
-}
-function Stock({ops,state,distributors,canEdit,canExport}) {
-  const [id,select]=useState('')
-  const [file,setFile]=useState(null)
-  const [values,set]=useState({})
-  const [note,notes]=useState('')
-  const [ai,reviewed]=useState(false)
-  const [search,searchFor]=useState('')
-  const [preview,show]=useState(false)
-  const [limit,setLimit]=useState(30)
-  const products=state.products.filter(isActiveRecord)
-  const list=products.filter(p=>lower(p.name+' '+p.id).includes(lower(search)))
-  const lines=products.filter(p=>values[p.id]!=null&&values[p.id]!=='').map(p=>({productId:p.id,qty:Number(values[p.id])}))
-  const label=id=>products.find(p=>p.id===id)?.name || id
-  function reset() {set({});notes('');setFile(null);reviewed(false);searchFor('');show(false)}
-  const records=groups(ops.entries,'stock').sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))
-  return <>
-    {canEdit && <Panel title="Count at distributor point">
-      <div className="op-grid"><Selector label="Distributor" value={id} onChange={v=>{select(v);reset()}} options={distributors}/>
-        <Field label="Optional paper count"><input key={id+records.length} type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setFile(e.target.files[0])}/></Field></div>
-      {file && <PhotoReview mode="stock" file={file} products={products} onResult={rows=>{
-        const {values:read,unknown}=importCounts(rows,products)
-        set(old=>({...read,...old}));reviewed(true)
-        return Object.keys(read).length+' items recognized. Existing edits kept. Check all quantities. '+(unknown.length?'Review manually: '+unknown.join(', '):'')
-      }}/>}
-      <Text label="Find an item" value={search} onChange={searchFor} placeholder="Product name or code"/>
-      <div className="op-counts">{list.slice(0,limit).map(p=><label key={p.id}><span>{p.name}<small>{p.id} · {p.pack}</small></span>
-        <input type="number" aria-label={p.name+' count'} min="0" step="1" value={values[p.id]??''} placeholder="Units" onChange={e=>set({...values,[p.id]:e.target.value})}/></label>)}</div>
-      {limit<list.length && <Button onClick={()=>setLimit(limit+30)}>More products</Button>}
-      <p>Blank means uncounted. Enter 0 to confirm no stock. The paper photo is not retained.</p>
-      <Note value={note} onChange={notes}/>
-      <Button variant="primary" disabled={!id||!lines.length} onClick={()=>show(true)}>Review {lines.length} {lines.length===1?'item':'items'} · {sum(lines,'qty')} {sum(lines,'qty')===1?'unit':'units'}</Button>
-    </Panel>}
-    {preview && <Modal open title="Confirm physical count" description={id} onClose={()=>show(false)}
-      footer={<><Button onClick={()=>show(false)}>Edit</Button><Button variant="primary" disabled={ops.busy} onClick={async()=>{
-        if(await ops.save({kind:'stock',distributorId:id,lines,note,source:ai?'AI reviewed':'Manual'}))reset()
-      }}>Save count</Button></>}>{lines.map(l=><div className="op-row" key={l.productId}>{label(l.productId)}<b>{l.qty}</b></div>)}</Modal>}
-    <ReportTable title="Count history" rows={records.flatMap(r=>r.lines.map(l=>({...r,...l,id:r.id+l.productId})))}
-      columns={[col('Date','date'),col('Time IST',r=>time(r.updatedAt)),col('Distributor','distributorId'),col('Recorder','owner'),col('Product',r=>label(r.productId)),col('Units','qty',num),col('Source','source'),col('Notes','note')]} canExport={canExport}/>
-  </>
-}
-function Tasks({ops,user,people,canEdit,canExport}) {
+function Tasks({ops,user,people,canEdit,canExport,state,distributors,onNavigate}) {
   const today=todayISO(), initial={kind:'task',date:today,until:today,assignee:'',title:'',note:''}
   const [draft,set]=useState(initial)
   const tasks=groups(ops.entries,'task'),done=groups(ops.entries,'completion')
+  const [limit,more]=useState(10)
   const assigned=tasks.filter(t=>(!t.assignee || t.assignee===lower(user.email))&&t.date<=today&&t.until>=today)
+  const stockDue=ops.accessFor('stock_take').access!=='none'?stockSchedule(state,ops.entries,distributors,today):[]
   const checked=t=>done.some(r=>r.date===today&&r.taskId===t.id&&r.owner===lower(user.email))
   return <>
+    {stockDue.length>0 && <Panel title={'Distributor stock · '+stockDue.length+' outstanding'}>
+      {stockDue.slice(0,limit).map(p=><div key={p.distributorId+p.due} className="op-row"><span>{p.distributor} · {p.label}<small>{p.status} · {p.due} · {p.recorded}/{p.expected} SKUs</small></span>
+        <Button onClick={()=>onNavigate('stock_take',p)}>Open count</Button></div>)}
+      {stockDue.length>limit && <Button onClick={()=>more(limit+10)}>Show more distributors</Button>}
+    </Panel>}
     <Panel title={'Today · '+assigned.filter(checked).length+' / '+assigned.length+' complete'}>
       {!assigned.length&&<p>No tasks assigned for today.</p>}
       {assigned.map(t=><div className="op-row" key={t.id}><span>{t.title}<small>{t.note}</small></span>
@@ -201,7 +159,7 @@ function Corrections({ops,user,distributors,canEdit,canExport}) {
     {selected && <Modal open title={'Duty review · '+selected.date} description={selected.owner} onClose={()=>select(null)}>
       <div className="op-form"><b>{selected.distributorId}</b><p>{selected.note}</p><p>{selected.evidence}</p>
         <b>Same-day evidence</b>
-        {related.map(r=><p key={r.id}>{r.kind==='stock'?r.distributorId+' · '+sum(r.lines,'qty')+' units':r.title} · {time(r.updatedAt)}</p>)}
+        {related.map(r=><p key={r.id}>{r.kind==='stock'?r.distributorId+' · '+sum(r.lines,'qty')+(r.unit?' boxes + '+sum(r.lines,'loose')+' loose pcs':' units'):r.title} · {time(r.updatedAt)}</p>)}
         {!related.length && <p>No stock or task record. Review supporting evidence manually.</p>}
         {selected.status==='Pending'&&selected.owner!==lower(user.email)?<>
           <Note label="Review reason" value={reason} onChange={setReason}/>

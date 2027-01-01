@@ -22,6 +22,16 @@ Use a dedicated test Supabase project with matching tables, access rules and tes
 - `SALES_DATA_DIR` must be private persistent storage outside the site files. Use a single server instance with backups for the SQLite operations store. Keep the preview isolated if the plan lacks private persistent storage.
 - Allow the staging site's HTTPS `/sales2.0/` URL in the test project's password recovery settings. Keep `SALES_ENABLE_DELIVERY` unset for tests.
 
+## Distributor stock and delivery
+
+1. In **Order Form**, enter the outlet order in full boxes. Draft and Pending distributor orders reserve stock. The seven-day flag in **Order Management** is a reminder. Confirm the actual delivery date when the outlet receives the order. Self-fulfilled orders do not use distributor stock.
+2. Open **Distributor count** from the field menu or **Daily checklist**. Choose the distributor and month. Record opening on the 1st, mid-month on the 15th and closing on the final calendar day. Enter zero for an empty SKU and leave unchecked items blank. A correction replaces only the SKUs entered for that checkpoint.
+3. Record full boxes and remaining loose pieces separately. Confirm the pieces per box when needed. The **Supply plan** subtracts open orders and recommends enough full boxes to restore each SKU’s reorder point. A missing balance needs a physical count.
+4. Use **Movements** after receiving goods or sending stock to a transporter warehouse. Enter a warehouse or supplier and a reference for each SKU. Confirm the balance before recording it. These entries take effect immediately without approval. A transfer records the destination and outbound quantity. It does not post an inbound receipt to a separate warehouse system.
+5. **History** compares opening, mid-month and closing stock. The person scorecard counts complete checkpoints across assigned distributors. Previously recorded unit-only counts remain separate.
+
+The hosted preview keeps all changes in memory until refresh or sign-out. Same-day counts reconcile the sample inventory. Backdated reports affect history only. In optional connected staging, physical counts and movements use the separate operations ledger. The original inventory table remains whole-box only.
+
 ## Try the demo
 
 Use Node.js 24 and npm. Open a terminal in the repository root and run these commands in Command Prompt or PowerShell.

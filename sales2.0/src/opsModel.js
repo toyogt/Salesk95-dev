@@ -1,3 +1,5 @@
+import {checkQuantity,movementBalance} from './stockQuantity.js'
+
 export const OPS_MODULES = [
   ['decisions','Outlet opportunities','chart','Insights','sale_report'],
   ['territories','Territory heatmap','pin','Insights','sale_report'],
@@ -36,7 +38,7 @@ export function permission(user, role, id, live = false) {
   return { access: module.group === 'Insights' ? 'view' : inherited.access, export:!!inherited.export }
 }
 export const kindModule = { identity:'identities', chain:'identities', policy:'partners', return:'partners',
-  stock:'stock_take', task:'tasks', completion:'tasks', correction:'corrections', channel:'channels', campaign:'campaigns',
+  stock:'stock_take',movement:'stock_take', task:'tasks', completion:'tasks', correction:'corrections', channel:'channels', campaign:'campaigns',
   schedule:'performance', console:'console' }
 const privateKinds = ['completion','stock','correction']
 export function visibleEntries(entries, user, allowedOutletIds) {
@@ -67,11 +69,11 @@ export function validateEntry(input, user, previous, entries, today, access, out
   const id = input.id || crypto.randomUUID()
   if (!kindModule[kind] || !canWrite(access(kindModule[kind])) || isReader(user)) fail('Write access required.')
   if (previous && (previous.kind !== kind || previous.id !== id)) fail('Record changed. Reload and try again.')
-  if (!isManager(user) && !['completion','correction','stock','channel'].includes(kind)) fail('Administrator access required.')
+  if (!isManager(user) && !['completion','correction','stock','movement','channel'].includes(kind)) fail('Administrator access required.')
   if (!/^\d{4}-\d\d-\d\d$/.test(date) || !Number.isFinite(Date.parse(date))) fail('Choose a valid date.')
   const owner = lower(user.email)
   if (distributorId && !allAreas(user) && !user.distributors?.map(String).includes(String(distributorId))) fail('Distributor not assigned.')
-  if (['return','policy','stock','correction','channel'].includes(kind) && !distributorId) fail('Select a distributor.')
+  if (['return','policy','stock','movement','correction','channel'].includes(kind) && !distributorId) fail('Select a distributor.')
   if (['return','stock','correction','channel','completion'].includes(kind) && date > today) fail('Future activity is not allowed.')
   const record = { id, kind, date, owner, distributorId, updatedAt:new Date().toISOString() }
   const rest = entries.filter(r => r.id !== id)
@@ -118,10 +120,39 @@ export function validateEntry(input, user, previous, entries, today, access, out
       return {...record,taskId:task.id,title:task.title,note}
     }
     case 'stock': {
+      if (previous) fail('Counts are immutable. Submit a new count to correct a quantity.')
       const lines = input.lines || []
-      if (!lines.length || !lines.every(l=>l.productId && Number.isInteger(l.qty) && l.qty>=0) ||
-          new Set(lines.map(l=>l.productId)).size!==lines.length) fail('Enter one whole, non-negative quantity per item.')
+      if (!Array.isArray(lines) || !lines.length || !lines.every(l=>l.productId && Number.isSafeInteger(l.qty) && l.qty>=0) ||
+          new Set(lines.map(l=>String(l.productId))).size!==lines.length) fail('Enter one whole, non-negative quantity per item.')
+      if (input.checkpoint!=null) {
+        if (!['opening','mid','closing'].includes(input.checkpoint) || new Date(date).toISOString().slice(0,10)!==date)
+          fail('Choose a valid reporting date and checkpoint.')
+        const last=new Date(Date.UTC(+date.slice(0,4),+date.slice(5,7),0)).toISOString().slice(0,10)
+        if ((input.checkpoint==='mid' && date.slice(8)<'15') || (input.checkpoint==='closing' && date!==last))
+          fail('The checkpoint is not due on this date.')
+        return {...record,checkpoint:input.checkpoint,unit:'boxes',note,source:input.source==='AI reviewed'?'AI reviewed':'Manual',
+          lines:lines.map(({productId,qty,loose=0,size=null,book=null})=>{
+            checkQuantity(qty,loose,size)
+            if (book!=null) checkQuantity(book,0)
+            return {productId,qty,loose,size,book:date===today?book:null}
+          })}
+      }
       return {...record,lines:lines.map(({productId,qty})=>({productId,qty})),note,source:input.source==='AI reviewed'?'AI reviewed':'Manual'}
+    }
+    case 'movement': {
+      if (previous || date!==today) fail('Record a new movement on the day it is completed.')
+      const {action,boxes,loose=0,size=null,before,beforeLoose=0,productId,book}=input
+      const reference=String(input.reference||'').trim().slice(0,100)
+      const warehouse=String(input.warehouse||'').trim().slice(0,150)
+      if (!productId || !reference || !warehouse) fail('Enter the SKU, warehouse or supplier, and reference.')
+      const prior=rest.filter(r=>r.kind==='movement' && String(r.distributorId)===String(distributorId) && String(r.productId)===String(productId))
+      if (prior.some(r=>lower(r.reference)===lower(reference) && r.action===action)) fail('This reference has already been recorded for this SKU.')
+      const last=prior.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))[0]
+      if ((last?.id || '')!==(input.lastMovement || '')) fail('Stock changed. Reload and check the balance.')
+      checkQuantity(book,0)
+      const after=movementBalance({before,beforeLoose,boxes,loose,size,action})
+      return {...record,action,boxes,loose,size,before,beforeLoose,productId,reference,warehouse,note,unit:'boxes',
+        lines:[{productId,book,...after}]}
     }
     case 'correction':
       if (!note) fail('Enter a reason for this request or decision.')
@@ -134,7 +165,7 @@ export function validateEntry(input, user, previous, entries, today, access, out
     case 'schedule':
       if(rest.some(r=>r.kind==='schedule'))fail('Scoring rules already exist. Sync operations.')
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(input.time) || !Number.isInteger(input.visits) || input.visits<1 || !Number.isInteger(input.frequency) || input.frequency<1) fail('Check the shift time, visits and count frequency.')
-      return {...record,time:input.time,visits:input.visits,frequency:input.frequency}
+      return {...record,time:input.time,visits:input.visits,frequency:input.frequency,cadence:input.cadence==='interval'?'interval':'monthly'}
     case 'campaign':
       if (!title || !input.recipient || !input.message || !input.sql || !['Email','WhatsApp'].includes(input.channel) ||
           !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(input.time) || !['Daily','Weekly','Once'].includes(input.repeat)) fail('Complete the schedule and recipient.')

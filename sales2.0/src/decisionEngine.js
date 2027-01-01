@@ -1,6 +1,7 @@
 import { allowedDistributors, ratio, sum, workingDays, STATUSES } from './analytics.js'
 import { allAuthors, lower } from './opsModel.js'
 import { isActiveRecord } from './data.js'
+import { stockScore } from './stockCycle.js'
 
 const day = 86400000
 const between = (date,r) => date>=r.from && date<=r.to
@@ -191,6 +192,7 @@ export function scores(state,person,entries,report) {
   },0)
   const completed=groups(entries,'completion').filter(own).filter(r=>tasks.some(t=>t.id===r.taskId))
   const stocks=groups(entries,'stock').filter(r=>own(r) && report.allowed.has(String(r.distributorId)))
+  const checkpoints=stockScore(state,person,stocks,report.allowed,range)
   const eligibleVisits=visits.filter(v=>v.outletId)
   const field=new Set(orders.filter(o=>!['Phone','Central PO'].includes(report.rel.tags.get(orderKey(o))?.channel))
     .map(o=>report.rel.key(o.outletId)+'|'+o.date))
@@ -206,7 +208,8 @@ export function scores(state,person,entries,report) {
     ['Target contribution',sum(orders,'amount'),target,'Assigned monthly target · INR'],
     ['Visit conversion',converted.length,eligibleVisits.length,'Same-day order at visited store'],
     ['Checklist',completed.length,due,'Assigned tasks completed'],
-    ['Stock reporting',new Set(stocks.map(s=>s.date)).size,Math.ceil(range.days/rule.frequency),'Count days · every '+rule.frequency+' days']
+    rule.cadence==='interval' ? ['Stock reporting',new Set(stocks.map(s=>s.date)).size,Math.ceil(range.days/rule.frequency),'Count days · every '+rule.frequency+' days']
+      : ['Stock reporting',checkpoints.complete,checkpoints.due,'Completed counts per assigned distributor · 1st, 15th and month-end']
   ].map(([name,n,base,hint])=>({name,n,base,hint,value:base?100*ratio(n,base):null}))
   return {items,stocks,attended:attended.size,approvals:approvals.length,orders:orders.length,visits:visits.length,amount:sum(orders,'amount')}
 }

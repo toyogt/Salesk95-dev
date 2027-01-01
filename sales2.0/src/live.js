@@ -301,6 +301,7 @@ export async function loadLiveState(session) {
     newBalance: number(row.new_balance),
     referenceType: row.reference_type || '',
     referenceId: row.reference_id || '',
+    createdAt: row.created_at || '',
     notes: row.notes || '',
     createdByEmail: row.created_by_email || '',
     date: dateIST(row.created_at),

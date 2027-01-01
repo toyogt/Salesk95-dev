@@ -22,7 +22,7 @@ const descriptions={
   channels:'Classify phone orders and link one central purchase order to the branches it covers.',
   tasks:'Complete the tasks assigned to you today.',
   corrections:'Submit distributor duty or missing attendance for independent review.',
-  stock_take:'Record a physical stock count at a distributor. Counts do not post inventory transactions.',
+  stock_take:'Count boxes and loose pieces, check pending orders and record completed receipts or warehouse transfers.',
   identities:'Link billing accounts for one physical outlet. Keep individual chain branches separate.',
   partners:'Separate distributor-managed sales from field bookings.',
   campaigns:'Build scheduled reports with date-based SQL and a message template.',
@@ -48,7 +48,7 @@ export function StatStrip({cards}) {
   return <div className="ia-kpis">{cards.map(([label,value,note])=><div key={label}><span>{label}</span><strong>{value}</strong><small>{note}</small></div>)}</div>
 }
 export const Text=({label,value,onChange,type='text',...props})=><Field label={label}><input type={type} value={value} onChange={e=>onChange(e.target.value)} {...props}/></Field>
-export default function OperationsPage({state,page,client,canEdit,onNavigate}) {
+export default function OperationsPage({state,page,client,canEdit,onNavigate,stockSelection}) {
   const ops=useOperations()
   const {user,entries,isLive}=ops
   const today=todayISO()
@@ -85,7 +85,7 @@ export default function OperationsPage({state,page,client,canEdit,onNavigate}) {
     finally{if(!controller.signal.aborted)setPending(false)}
   }
   const report=source && decisions(source,user,entries,dateRange(applied,today),applied)
-  const props={state,source,report,ops,user,people,distributors,canEdit:canEdit&&!disabled,canExport,page,onNavigate}
+  const props={state,source,report,ops,user,people,distributors,canEdit:canEdit&&!disabled,canExport,page,onNavigate,stockSelection}
   return <div className="insights ops">
     <header className="ia-heading"><div><div className="ia-kicker">{meta?.group || 'Administration'} · {isLive?'Connected':'Demo'}</div>
       <h1>{meta?.label || 'Access directory'}</h1><p>{descriptions[page]}</p></div>

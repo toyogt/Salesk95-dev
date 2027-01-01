@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {once} from 'node:events'
-import {readdirSync} from 'node:fs'
+import {readdirSync,readFileSync} from 'node:fs'
 import {createSite} from '../hosting.mjs'
 import {mockAuth,settings} from './preview-fixture.mjs'
 
@@ -33,9 +33,13 @@ async function start(t,overrides={}) {
 const cookieFrom = response => response.headers.get('set-cookie')?.split(';')[0]
 test('signed-in browser gets sample dashboard assets, no Supabase credentials or business endpoints',async t=>{
   const {mock,request,login,post,getSession} = await start(t)
-  const assets = readdirSync(new URL('../sales2.0/dist/assets/',import.meta.url))
-    .filter(file=>/^(App|AnalyticsPage|data)-.*\.js$/.test(file)).map(file=>'/sales2.0/assets/'+file)
-  assert.ok(assets.length>=3)
+  const dir=new URL('../sales2.0/dist/assets/',import.meta.url)
+  const scripts=readdirSync(dir).filter(file=>file.endsWith('.js'))
+  const sample=scripts.filter(file=>readFileSync(new URL(file,dir),'utf8').includes('Olive Market'))
+  assert.ok(sample.length,'locate the chunk containing the sample dataset regardless of its generated name')
+  const screens=scripts.filter(file=>/^(App|AnalyticsPage|FieldWork)-/.test(file))
+  assert.equal(screens.length,3)
+  const assets=[...new Set([...screens,...sample])].map(file=>'/sales2.0/assets/'+file)
   for (const path of assets) assert.equal((await request(path)).status,401)
   assert.equal((await getSession()).status,401)
   assert.deepEqual(mock.calls,[])

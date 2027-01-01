@@ -153,7 +153,7 @@ export function createDemoState() {
   }
   demo.outlets.push({...demo.outlets[0],id:'DEMO-DUP',distributorId:demo.distributors[1].id})
   demo.operations = [
-    {kind:'task',id:'task-1',title:'Collect closing stock',date:today,until:today,note:'Confirm the count with the distributor.',assignee:''},
+    {kind:'task',id:'task-1',title:'Follow up on open orders',date:today,until:today,note:'Confirm deliveries with the outlet before closing orders.',assignee:''},
     {kind:'chain',id:'chain-1',title:'Fresh stores',outletIds:['DEMO-0','DEMO-3']}
   ]
   let seed = 17

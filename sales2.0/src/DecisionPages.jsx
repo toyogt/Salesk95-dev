@@ -111,9 +111,11 @@ function Person({ops,people,source,report,user,canEdit,canExport}) {
       <progress value={Math.min(100,s.value||0)} max="100"/><p>{num(s.n)} / {s.base?num(s.base):'—'} · {s.hint}</p>
     </article>)}</div>
     <ReportTable title="Score details" rows={score.items} columns={[col('Metric','name'),col('Observed','n',num),col('Basis','base',num),col('Score %','value',percent),col('Definition','hint')]} canExport={canExport}/>
-    <ReportTable title="Stock reporting times" rows={score.stocks} columns={[col('Date','date'),col('Submitted IST',r=>time(r.updatedAt)),col('Distributor','distributorId'),col('Total units',r=>sum(r.lines,'qty'),num)]} canExport={canExport}/>
+    <ReportTable title="Stock reporting times" rows={score.stocks} columns={[col('Date','date'),col('Checkpoint',r=>r.checkpoint||'Unscheduled'),col('Submitted IST',r=>time(r.updatedAt)),col('Distributor','distributorId'),col('Full boxes',r=>r.unit?sum(r.lines,'qty'):null,num),col('Loose pcs',r=>r.unit?sum(r.lines,'loose'):null,num),col('Legacy units',r=>!r.unit?sum(r.lines,'qty'):null,num)]} canExport={canExport}/>
     {isManager(user)&&canEdit && <section className="ia-panel"><h3>Scoring rules</h3><p>Starting defaults apply until changed. Changes recalculate historical results.</p>
-      <div className="op-grid">{[['time','Check-in by (IST)'],['visits','Visits per working day'],['frequency','Days between counts']].map(([k,label])=>
+      <div className="op-grid">
+        <Selector label="Stock reporting score" value={rule.cadence||'monthly'} blank={null} options={[{id:'monthly',name:'Opening, mid-month and closing'},{id:'interval',name:'Custom interval'}]} onChange={cadence=>setRule({...rule,cadence})}/>
+        {[['time','Check-in by (IST)'],['visits','Visits per working day'],['frequency','Days between counts']].filter(([k])=>k!=='frequency'||rule.cadence==='interval').map(([k,label])=>
         <Text key={k} label={label} type={k==='time'?'time':'number'} value={rule[k]} onChange={v=>setRule({...rule,[k]:k==='time'?v:+v})}/>)}</div>
       <Button onClick={async()=>{if(await ops.save(rule))ops.refresh()}}>Update rules</Button>
     </section>}
