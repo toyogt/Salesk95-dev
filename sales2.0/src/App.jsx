@@ -34,12 +34,13 @@ const NAV_GROUPS = [
 const titleFor = (id) => OPS_MODULES.find(m=>m.id===id)?.label || ({ dashboard: 'Overview', order_form: 'Order Form', visit_form: 'Visit Form', stock_report: 'Stock Report', non_buyer_report: 'Outlets', daily_attendance: 'Attendance', sale_report: 'Sales Report', stock_management: 'Order Management', payment_management: 'Beat Plan', team_report: 'Team Attendance', report_manager: 'Admin Control' })[id] || 'Overview'
 const FILTERED_PAGES = new Set(['stock_report', 'non_buyer_report', 'stock_management', 'payment_management', 'team_report'])
 
-export default function App() {
-  const [state, setState] = useState(loadSandboxState)
-  const [mode, setMode] = useState('loading')
+export default function App({previewAccount,onPreviewSignOut}) {
+  const [state, setState] = useState(() => previewAccount ? createDemoState() : loadSandboxState())
+  const [mode, setMode] = useState(previewAccount ? 'sandbox' : 'loading')
   const [connectionError, setConnectionError] = useState('')
   const [session, setSession] = useState(null)
-  const [currentUserId, setCurrentUserId] = useState('U-001')
+  const [currentUserId, setCurrentUserId] = useState(() => previewAccount
+    ? state.users.find(user => user.roleId === previewAccount.roleId)?.id : 'U-001')
   const [page, setPage] = useState('dashboard')
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [expandedGroups, setExpandedGroups] = useState(() => Object.fromEntries(NAV_GROUPS.map((group) => [group.label, true])))
@@ -64,8 +65,12 @@ export default function App() {
   const writeQueueRef = useRef(Promise.resolve())
   stateRef.current = state
 
-  const currentUser = state.users.find((user) => user.id === currentUserId) || state.users[0]
+  const sampleActor = state.users.find((user) => user.id === currentUserId)
+  const currentUser = useMemo(() => previewAccount
+    ? {...sampleActor,status:'Active',roleId:previewAccount.roleId,overrides:previewAccount.overrides}
+    : sampleActor || state.users[0], [previewAccount,sampleActor,state.users])
   const currentRole = state.roles.find((role) => role.id === currentUser?.roleId)
+  const profileName = previewAccount?.name || currentUser?.name || 'K95 user'
   const unreadCount = state.notifications.filter((item) => !item.read).length
   const searchResults = useMemo(() => {
     if (!search.trim()) return []
@@ -131,10 +136,7 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (previewOnly) {
-      setMode('sandbox')
-      return
-    }
+    if (previewOnly) return
     let active = true
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (event === 'PASSWORD_RECOVERY' && active) {
@@ -171,7 +173,7 @@ export default function App() {
     return () => { active = false; subscription.unsubscribe() }
   }, [])
 
-  useEffect(() => { if (mode === 'sandbox') saveSandboxState(state) }, [state, mode])
+  useEffect(() => { if (mode === 'sandbox' && !previewOnly) saveSandboxState(state) }, [state, mode])
   useEffect(() => {
     if (!toast) return undefined
     const timer = window.setTimeout(() => setToast(null), 3600)
@@ -256,7 +258,7 @@ export default function App() {
     applyUpdate((prev) => ({ ...prev, activity: [{ id: `A-${Date.now()}`, action, detail, by: currentUser?.name || 'K95 user', time: `Today, ${time}`, kind }, ...prev.activity].slice(0, 80) }))
   }
   function accessFor(moduleId) {
-    return permission(currentUser, currentRole, moduleId, isLive)
+    return permission(currentUser, currentRole, moduleId, isLive || previewOnly)
   }
   function canEdit(moduleId) { return ['edit', 'write', 'manage', 'full'].includes(accessFor(moduleId).access) }
   function navigate(next) {
@@ -274,7 +276,7 @@ export default function App() {
   function markRead(id) { applyUpdate((prev) => ({ ...prev, notifications: prev.notifications.map((item) => item.id === id ? { ...item, read: true } : item) })) }
   function markAllRead() { applyUpdate((prev) => ({ ...prev, notifications: prev.notifications.map((item) => ({ ...item, read: true })) })) }
   function resetSandbox() {
-    if (mode !== 'sandbox') return
+    if (mode !== 'sandbox' || previewOnly) return
     localStorage.removeItem('k95-sales2-sandbox-v1')
     const seed = createDemoState()
     stateRef.current = seed
@@ -285,11 +287,14 @@ export default function App() {
     setFilters(EMPTY_FILTERS)
     notify('Demo workspace reset to its starter data.', 'success')
   }
-  async function signOut() { await supabase.auth.signOut() }
+  async function signOut() {
+    if (previewOnly) return onPreviewSignOut()
+    await supabase.auth.signOut()
+  }
 
   if (mode === 'loading') return <AuthScreen mode="loading" />
   if (mode === 'recover') return <AuthScreen mode="recover" onResetPassword={resetPassword} />
-  if (mode === 'login') return <AuthScreen error={connectionError} onSignIn={signIn} onSignUp={signUp} onForgot={requestPasswordReset} onSandbox={openSandbox} onRetry={retryConnection} onSignOut={session ? signOut : null} />
+  if (mode === 'login') return <AuthScreen error={connectionError} onSignIn={signIn} onSignUp={signUp} onForgot={requestPasswordReset} onSandbox={import.meta.env.MODE === 'hosted' ? null : openSandbox} onRetry={retryConnection} onSignOut={session ? signOut : null} />
 
   const pageState = FILTERED_PAGES.has(page) ? viewState : state
   const pageContent = () => {
@@ -309,7 +314,7 @@ export default function App() {
       case 'team_report': return <TeamPage state={pageState} filters={filters} />
       case 'report_manager': return currentUser.roleId === 'admin' ? <AdminPanel state={state} update={applyUpdate} notify={notify} logActivity={logActivity} isLive={isLive} actingUserId={currentUserId} /> : <div className="restricted-card"><span><Icon name="shield" size={27} /></span><h2>Administrator access required</h2><p>Admin Control is only available to an administrator account.</p><Button variant="primary" onClick={() => navigate('dashboard')}>Back to overview</Button></div>
       case 'sale_report':
-      default: return <AnalyticsPage key={currentUserId + mode} state={state} user={currentUser} overview={page === 'dashboard'} onNavigate={navigate} accessFor={accessFor} isLive={isLive} client={supabase} filters={filters} setFilters={setFilters} writeQueue={writeQueueRef} cache={reportCache} />
+      default: return <AnalyticsPage key={currentUserId + mode} state={state} user={currentUser} profileName={profileName} overview={page === 'dashboard'} onNavigate={navigate} accessFor={accessFor} isLive={isLive} client={supabase} filters={filters} setFilters={setFilters} writeQueue={writeQueueRef} cache={reportCache} />
     }
   }
 
@@ -319,11 +324,11 @@ export default function App() {
       <div className="brand-lockup"><span className="brand-mark">K<span>95</span></span><span><b>K95 FOODS</b><small>SALES PLATFORM</small></span><button className="mobile-close" aria-label="Close menu" onClick={() => setMobileNavOpen(false)}><Icon name="close" /></button></div>
       <div className="workspace-switch"><span className="workspace-dot" /><span><b>Sales workspace</b><small>{isLive ? 'Main database · Live account' : 'North India · Sandbox'}</small></span><Icon name="down" size={15} /></div>
       <nav className="side-nav">{NAV_GROUPS.map((group) => <div className={`nav-group ${expandedGroups[group.label] ? 'expanded' : 'collapsed'}`} key={group.label}><button className="nav-group-toggle" aria-expanded={Boolean(expandedGroups[group.label])} onClick={() => toggleGroup(group.label)}><span>{group.label}</span><Icon name="chevron" size={13} /></button>{expandedGroups[group.label] && group.links.filter((link) => link.id === 'dashboard' || accessFor(link.id).access !== 'none').map((link) => <button key={link.id} className={`nav-link ${page === link.id ? 'active' : ''}`} onClick={() => navigate(link.id)}><Icon name={link.icon} size={17} /><span>{link.label}</span>{link.id === 'stock_management' && state.orders.filter((order) => order.status === 'Pending').length > 0 && <em>{state.orders.filter((order) => order.status === 'Pending').length}</em>}</button>)}</div>)}</nav>
-      <div className="sidebar-bottom"><div className={`support-card ${isLive ? 'live-support-card' : ''}`}><span className="support-glow"><Icon name={isLive ? 'shield' : 'spark'} size={16} /></span><b>{isLive ? 'Connected to Sales' : 'Sales 2.0 sandbox'}</b><small>{isLive ? 'Existing account and database rules' : 'Isolated from production data'}</small>{isLive ? <button onClick={signOut}>Sign out <Icon name="arrow" size={14} /></button> : !isReader(currentUser) && <button onClick={() => setResetOpen(true)}>Reset demo workspace <Icon name="arrow" size={14} /></button>}</div><div className="sidebar-version"><span><i /> {import.meta.env.MODE === 'hosted' ? 'Sales 2.0 dev' : 'Running locally'}</span><small>Build 2.0.0 · {isLive ? 'Live data' : 'Preview'}</small></div></div>
+      <div className="sidebar-bottom"><div className={`support-card ${isLive ? 'live-support-card' : ''}`}><span className="support-glow"><Icon name={isLive ? 'shield' : 'spark'} size={16} /></span><b>{isLive ? 'Connected to Sales' : 'Sales 2.0 sandbox'}</b><small>{isLive ? 'Existing account and database rules' : 'Isolated from production data'}</small>{isLive || previewOnly ? <button onClick={signOut}>Sign out <Icon name="arrow" size={14} /></button> : !isReader(currentUser) && <button onClick={() => setResetOpen(true)}>Reset demo workspace <Icon name="arrow" size={14} /></button>}</div><div className="sidebar-version"><span><i /> {import.meta.env.MODE === 'hosted' ? 'Sales 2.0 dev' : 'Running locally'}</span><small>Build 2.0.0 · {isLive ? 'Live data' : 'Preview'}</small></div></div>
     </aside>
     <main className="main-shell">
-      <header className="topbar"><div className="topbar-left"><button className="mobile-menu" aria-label="Open menu" onClick={() => setMobileNavOpen(true)}><Icon name="menu" /></button><div className="breadcrumb"><span>Workspace</span><Icon name="chevron" size={13} /><b>{titleFor(page)}</b></div></div><div className="topbar-right"><div className="global-search"><Icon name="search" size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search modules…" aria-label="Search modules" /><kbd>⌘ K</kbd>{searchResults.length > 0 && <div className="search-popover">{searchResults.map((result) => <button key={result.id} onClick={() => navigate(result.id)}><Icon name={result.icon} size={16} />{result.label}<Icon name="arrow" size={14} /></button>)}</div>}</div><button className="top-icon-button notification-trigger" aria-label="Notifications" onClick={() => setNotificationsOpen((open) => !open)}><Icon name="bell" size={18} />{unreadCount > 0 && <i>{unreadCount}</i>}</button><span className="topbar-divider" /><div className="profile-switch"><span className="avatar-main">{currentUser?.name.split(' ').map((part) => part[0]).join('').slice(0, 2)}</span><div><b>{currentUser?.name}</b><small>{currentRole?.name || 'User'} · {isLive ? 'Signed in' : 'Preview as'}</small></div>{isLive ? <button className="profile-signout" onClick={signOut}>Sign out</button> : <select aria-label="Preview as user" value={currentUserId} onChange={(event) => { setCurrentUserId(event.target.value); setPage('dashboard'); notify('Switched local role preview.', 'info') }}>{state.users.filter((user) => user.status === 'Active').map((user) => <option value={user.id} key={user.id}>{user.name}</option>)}</select>}</div></div></header>
-      <div className={`sandbox-strip ${isLive ? 'connected-strip' : ''}`}><span><Icon name="shield" size={14} /> {isLive ? 'SALES 2.0 · CONNECTED ACCOUNT' : 'SALES 2.0 · ISOLATED LOCAL SANDBOX'}</span><span>{isLive ? 'Shared database · existing access policies apply' : 'No live database reads or writes'}</span></div>
+      <header className="topbar"><div className="topbar-left"><button className="mobile-menu" aria-label="Open menu" onClick={() => setMobileNavOpen(true)}><Icon name="menu" /></button><div className="breadcrumb"><span>Workspace</span><Icon name="chevron" size={13} /><b>{titleFor(page)}</b></div></div><div className="topbar-right"><div className="global-search"><Icon name="search" size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search modules…" aria-label="Search modules" /><kbd>⌘ K</kbd>{searchResults.length > 0 && <div className="search-popover">{searchResults.map((result) => <button key={result.id} onClick={() => navigate(result.id)}><Icon name={result.icon} size={16} />{result.label}<Icon name="arrow" size={14} /></button>)}</div>}</div><button className="top-icon-button notification-trigger" aria-label="Notifications" onClick={() => setNotificationsOpen((open) => !open)}><Icon name="bell" size={18} />{unreadCount > 0 && <i>{unreadCount}</i>}</button><span className="topbar-divider" /><div className="profile-switch"><span className="avatar-main">{profileName.split(' ').map((part) => part[0]).join('').slice(0, 2)}</span><div><b>{profileName}</b><small>{currentRole?.name || 'User'} · {isLive || previewOnly ? 'Signed in' : 'Preview as'}</small></div>{isLive || previewOnly ? <button className="profile-signout" onClick={signOut}>Sign out</button> : <select aria-label="Preview as user" value={currentUserId} onChange={(event) => { setCurrentUserId(event.target.value); setPage('dashboard'); notify('Switched local role preview.', 'info') }}>{state.users.filter((user) => user.status === 'Active').map((user) => <option value={user.id} key={user.id}>{user.name}</option>)}</select>}</div></div></header>
+      <div className={`sandbox-strip ${isLive ? 'connected-strip' : ''}`}><span><Icon name="shield" size={14} /> {isLive ? 'SALES 2.0 · CONNECTED ACCOUNT' : previewOnly ? 'SALES 2.0 · SAMPLE DATA' : 'SALES 2.0 · ISOLATED LOCAL SANDBOX'}</span><span>{isLive ? 'Shared database · existing access policies apply' : previewOnly ? 'Preview changes clear on refresh or sign-out' : 'No live database reads or writes'}</span></div>
       {!insightsPage && <><div className="workspace-filter-toolbar"><span><Icon name="filter" size={14} />{activeFilterCount ? `${activeFilterCount} active filter${activeFilterCount === 1 ? '' : 's'}` : 'Filter workspace records'}</span><button className={activeFilterCount ? 'active' : ''} onClick={() => setFiltersOpen(true)}><Icon name="filter" size={14} />{activeFilterCount ? 'Edit filters' : 'Filters'}{activeFilterCount > 0 && <b>{activeFilterCount}</b>}</button></div>
       {activeFilterCount > 0 && <div className="active-filters"><div>{activeFilterLabels.map((label, index) => <span className="filter-chip" key={`${label}-${index}`}>{label}</span>)}</div><button onClick={() => setFilters(EMPTY_FILTERS)}>Clear all</button></div>}</>}
       <div className="page-container"><Suspense fallback={<div className="page-loading" role="status"><span className="auth-spinner" />Loading workspace page…</div>}>{pageContent()}</Suspense></div>

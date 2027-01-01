@@ -73,10 +73,10 @@ function useRecords({ state, isLive, user, client, cache, writeQueue }, range, m
   return { data, error: current?.error, updated: current?.time }
 }
 
-function Header({ overview, user, refresh, isLive, updated }) {
+function Header({ overview, user, profileName, refresh, isLive, updated }) {
   return <header className="ia-heading">
     <div><div className="ia-kicker">{overview ? 'Sales overview' : 'Performance analytics'}</div>
-      <h1>{overview ? 'Welcome back, ' + user.name.split(' ')[0] : 'Sales report'}</h1></div>
+      <h1>{overview ? 'Welcome back, ' + (profileName || user.name).split(' ')[0] : 'Sales report'}</h1></div>
     {refresh && <div>{isLive && updated && <span>Updated {time(updated)} IST</span>}
       <Button icon="refresh" onClick={refresh}>Refresh</Button></div>}
   </header>

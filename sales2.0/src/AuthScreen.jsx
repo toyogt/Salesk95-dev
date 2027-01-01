@@ -8,7 +8,8 @@ export default function AuthScreen({ mode = 'login', error, onSignIn, onSignUp, 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
-  const [rememberMe, setRememberMe] = useState(true)
+  const preview = mode === 'preview'
+  const [rememberMe, setRememberMe] = useState(!preview)
   const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(null)
@@ -66,13 +67,13 @@ export default function AuthScreen({ mode = 'login', error, onSignIn, onSignUp, 
     }
   }
 
-  if (mode === 'loading') return <main className="auth-screen"><section className="auth-card"><div className="auth-brand"><span className="brand-mark">K<span>95</span></span><span><b>K95 FOODS</b><small>SALES PLATFORM</small></span></div><div className="auth-heading"><span className="auth-icon"><Icon name="spark" size={20} /></span><div><span className="eyebrow">SALES 2.0</span><h1>Connecting to Sales</h1><p>Loading your assigned workspace and permissions.</p></div></div><div className="auth-loading"><span className="auth-spinner" /> Connecting securely through the existing Sales proxy…</div></section></main>
+  if (mode === 'loading') return <main className="auth-screen"><section className="auth-card"><div className="auth-brand"><span className="brand-mark">K<span>95</span></span><span><b>K95 FOODS</b><small>SALES PLATFORM</small></span></div><div className="auth-loading" role="status"><span className="auth-spinner" /> Checking your Sales session…</div></section></main>
 
   const title = screen === 'signup' ? 'Create your K95 account' : screen === 'forgot' ? 'Reset your password' : screen === 'recover' ? 'Set a new password' : 'Sign in to Sales 2.0'
-  const subtitle = screen === 'signup' ? 'Create an account to continue with K95 Sales.' : screen === 'forgot' ? 'We’ll email a reset link if an account exists.' : screen === 'recover' ? 'Choose a new password for your K95 account.' : 'Use your existing K95 account to load live sales data.'
+  const subtitle = preview ? 'Use your existing K95 email and password.' : screen === 'signup' ? 'Create an account to continue with K95 Sales.' : screen === 'forgot' ? 'We’ll email a reset link if an account exists.' : screen === 'recover' ? 'Choose a new password for your K95 account.' : 'Use your existing K95 account to load live sales data.'
 
   return <main className="auth-screen">
-    <section className="auth-card">
+    <section className={preview ? 'auth-card preview-login' : 'auth-card'}>
       <div className="auth-brand"><span className="brand-mark">K<span>95</span></span><span><b>K95 FOODS</b><small>SALES PLATFORM</small></span></div>
       <div className="auth-heading"><span className="auth-icon"><Icon name="shield" size={20} /></span><div><span className="eyebrow">SALES 2.0</span><h1>{title}</h1><p>{subtitle}</p></div></div>
       {(message || (screen === 'signin' && error)) && <div className={`auth-error ${message?.tone === 'success' ? 'auth-success' : ''}`} role={message?.tone === 'success' ? 'status' : 'alert'}><Icon name={message?.tone === 'success' ? 'check' : 'warning'} size={16} /><span>{message?.text || error}</span></div>}
@@ -84,14 +85,14 @@ export default function AuthScreen({ mode = 'login', error, onSignIn, onSignUp, 
         {screen === 'signin' && <label className="auth-remember"><input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} />Remember me on this device</label>}
         <Button type="submit" variant="primary" icon={screen === 'signin' ? 'arrow' : screen === 'forgot' ? 'mail' : 'check'} disabled={busy}>{busy ? 'Working…' : screen === 'signin' ? 'Sign in with K95 account' : screen === 'signup' ? 'Create account' : screen === 'forgot' ? 'Send reset link' : 'Save new password'}</Button>
       </form>
-      <div className="auth-boundary"><Icon name="shield" size={15} /><span>Live records use the existing database rules and permissions. Changes made here appear in the current Sales site.</span></div>
-      <div className="auth-secondary">
+      <div className="auth-boundary"><Icon name="shield" size={17} /><span>{preview ? <><b>Sample data only</b>Changes in this preview stay in this tab and disappear on refresh or sign-out.</> : 'Live records use the existing database rules and permissions. Changes made here appear in the current Sales site.'}</span></div>
+      {!preview && <div className="auth-secondary">
         {screen === 'signin' && <><button onClick={() => switchScreen('signup')}>Create account</button><button onClick={() => switchScreen('forgot')}>Forgot password?</button></>}
         {screen === 'signup' && <button onClick={() => switchScreen('signin')}>Already have an account? Sign in</button>}
         {screen === 'forgot' && <button onClick={() => switchScreen('signin')}>Back to sign in</button>}
         {screen === 'recover' && <span className="auth-secondary-note">Open this screen from the password reset email.</span>}
-      </div>
-      {screen === 'signin' && <div className="auth-secondary auth-utility-links">{onSandbox && <button onClick={onSandbox}>Open isolated demo workspace</button>}{onRetry && <button onClick={retry} disabled={busy}>Retry connection</button>}{onSignOut && <button onClick={onSignOut} disabled={busy}>Sign out of saved session</button>}</div>}
+      </div>}
+      {screen === 'signin' && (onSandbox || onRetry || onSignOut) && <div className="auth-secondary auth-utility-links">{onSandbox && <button onClick={onSandbox}>Open isolated demo workspace</button>}{onRetry && <button onClick={retry} disabled={busy}>Retry connection</button>}{onSignOut && <button onClick={onSignOut} disabled={busy}>Sign out of saved session</button>}</div>}
     </section>
   </main>
 }

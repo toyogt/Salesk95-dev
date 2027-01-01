@@ -4,11 +4,12 @@ The `dev` branch contains the React sales workspace, the local Express proxy, th
 
 ## GoDaddy development site
 
-Deploy this repository from the root on GoDaddy Node.js Hosting with Node 22.13+ or 24. The hosted build starts in an isolated preview. Sample sales and edits stay in the browser. The hosted preview blocks the Sales proxy, automation and server-side queries. It does not require database credentials.
+Deploy this repository from the root on GoDaddy Node.js Hosting with Node 22.13+ or 24. The default hosted build requires an existing K95 sign-in before loading the sample workspace. The server uses Supabase Auth and reads the signed-in user's own `access_manager` profile to check the role, tile access and suspension. Sales records are generated in the browser. Refreshing the tab or signing out discards edits. The live Sales proxy, automation and server-side queries stay disabled.
 
-1. Import the `dev` branch into a separate Node.js app, or upload a source ZIP with the root package.json, package-lock.json, hosting.mjs, lib, sales2.0 and server/index.js. Exclude environment files, node_modules, generated output and any local databases.
-2. Use `npm run build` and `npm start`. The server reads the assigned `PORT` and redirects the root to `/sales2.0/`.
-3. Open the preview and confirm `/healthz` returns `{"status":"ok","mode":"preview"}`. Test the sample dashboard and order form before attaching a separate hostname. Leave the existing Sales site and DNS records in place.
+1. Import the `dev` branch into a separate Node.js app, or upload a source ZIP with the root package.json, package-lock.json, hosting.mjs, lib, sales2.0, server/index.js and server/preview-auth.mjs. Exclude environment files, node_modules, generated output, reports and local databases.
+2. For GitHub deployment, set the runtime variables `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` to the project HTTPS origin and public publishable key. Alternatively supply only these two properties in the untracked `server/preview-public.json` in the preview ZIP. Leave `SALES_CONNECTED` unset. Never supply a secret key, service role, or database password.
+3. Use `npm run build` and `npm start`. The server reads the assigned `PORT` and redirects the root to `/sales2.0/`. Use one Node process with HTTPS and preserve the request Host header. In-memory sessions end on restart. Session cookies last up to eight hours, or seven days if the user selects **Remember me**.
+4. Verify `/healthz` returns `{"status":"ok","mode":"preview"}` and the preview opens to the sign-in form. Check a K95 account, the sample data label, and sign-out before attaching a separate hostname. Leave the existing Sales site and DNS records in place.
 
 For a local check, run `npm ci`, `npm run build`, `npm test` and `npm start` in the repository root. The default port is 3000. Use the two-terminal workflow below for Vite development.
 
@@ -20,8 +21,6 @@ Use a dedicated test Supabase project with matching tables, access rules and tes
 - Set `SUPABASE_URL` and a public `SUPABASE_PUBLISHABLE_KEY` or legacy `SUPABASE_ANON_KEY`. Keep elevated keys out of this app.
 - `SALES_DATA_DIR` must be private persistent storage outside the site files. Use a single server instance with backups for the SQLite operations store. Keep the preview isolated if the plan lacks private persistent storage.
 - Allow the staging site's HTTPS `/sales2.0/` URL in the test project's password recovery settings. Keep `SALES_ENABLE_DELIVERY` unset for tests.
-
-The production Sales database, its credentials and reports are not needed to build or deploy this preview.
 
 ## Try the demo
 

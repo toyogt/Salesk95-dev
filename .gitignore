@@ -13,6 +13,7 @@ coverage/
 *.key
 *.zip
 server/uploads/
+server/preview-public.json
 tmp_*
 .DS_Store
 Thumbs.db

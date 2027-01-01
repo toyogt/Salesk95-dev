@@ -1,0 +1,34 @@
+.preview-login { padding: clamp(20px, 5vw, 34px); min-width: 0; }
+.preview-login .auth-brand { margin-bottom: 28px; }
+.preview-login .auth-brand b { font-size: 13px; }
+.preview-login .auth-brand small { color: #526b61; font-size: 10px; }
+.preview-login .auth-heading .eyebrow { color: #287359; font-size: 11px; }
+.preview-login .auth-heading h1 { font-size: clamp(21px, 5vw, 25px); letter-spacing: -.03em; }
+.preview-login .auth-heading p { color: #51695f; font-size: 14px; }
+.preview-login .auth-form { gap: 17px; }
+.preview-login .field { font-size: 13px; gap: 7px; }
+.preview-login .field > span { color: #354e44; }
+.preview-login .field input { font-size: 16px; min-height: 46px; padding: 10px 12px; }
+.preview-login .auth-password-control { padding: 0 10px 0 0; gap: 0; }
+.preview-login .auth-password-control input { min-height: 44px; box-shadow: none; }
+.preview-login .auth-password-control button { font-size: 13px; color: #17694f; min-height: 40px; }
+.preview-login .auth-remember { font-size: 13px; color: #465f56; cursor: pointer; }
+.preview-login .auth-remember input { width: 17px; height: 17px; margin: 0; }
+.preview-login .auth-form .button { min-height: 47px; font-size: 14px; background: #10775e; }
+.preview-login .auth-form .button:hover { background: #0c654f; }
+.preview-login .auth-boundary { font-size: 12px; padding: 13px; color: #51695e; gap: 10px; }
+.preview-login .auth-boundary b { display: block; color: #284e3e; margin-bottom: 2px; font-size: 13px; }
+.preview-login .auth-error { font-size: 13px; line-height: 1.5; }
+.preview-login .auth-error svg, .preview-login .auth-boundary svg { flex-shrink: 0; margin-top: 1px; }
+.profile-signout { font-size: 12px; min-height: 34px; white-space: nowrap; }
+@media (max-width: 470px) {
+  .topbar-left { min-width: 0; }
+  .breadcrumb { min-width: 0; }
+  .breadcrumb > :not(b) { display: none; }
+  .breadcrumb b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 6px; }
+  .topbar-right { flex-shrink: 0; }
+}
+@media (max-width: 380px) {
+  .preview-login .auth-icon { display: none; }
+  .preview-login .auth-heading h1 { font-size: 21px; }
+}

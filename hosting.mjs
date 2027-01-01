@@ -1,5 +1,6 @@
 import express from 'express'
-import { existsSync, realpathSync, mkdirSync } from 'node:fs'
+import { existsSync, realpathSync, mkdirSync, readFileSync } from 'node:fs'
+import { previewAuth } from './server/preview-auth.mjs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { resolve, sep } from 'node:path'
 
@@ -20,7 +21,7 @@ export function publicSettings(env) {
   return { url: url.origin, key }
 }
 
-export async function createSite() {
+export async function createSite({authFetch} = {}) {
   if (!existsSync(resolve(dist, 'index.html'))) throw Error('Run npm run build before starting the app.')
   const app = express()
   const config = publicSettings(process.env)
@@ -31,6 +32,7 @@ export async function createSite() {
       'X-Robots-Tag': 'noindex, nofollow',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'same-origin',
+      'X-Frame-Options': 'DENY',
       'Cache-Control': 'no-store',
     })
     next()
@@ -56,13 +58,26 @@ export async function createSite() {
     app.use(proxy)
     app.use(operations.middleware)
   } else {
+    const auth = previewAuth({authFetch})
+    app.use(base+'auth',auth.router)
     app.all(['/sales/proxy.php',base+'operations'], (req,res) =>
       res.status(403).json({error:'Connected services are disabled on this isolated preview.'}))
+    // Only the login entry and its static dependencies can load before sign-in.
+    const index = readFileSync(resolve(dist,'index.html'),'utf8')
+    const publicFiles = new Set(['/','/index.html'])
+    for (const [,path] of index.matchAll(/(?:src|href)="\/sales2\.0(\/assets\/[^"]+)"/g)) publicFiles.add(path)
+    app.use(base,(req,res,next) => {
+      if (publicFiles.has(req.path)) return next()
+      if (!/^\/assets\/[\w.-]+$/.test(req.path)) return res.sendStatus(404)
+      if (!auth.hasSession(req)) return res.sendStatus(401)
+      res.set('Cache-Control','private, no-store')
+      next()
+    })
   }
   app.use(base,express.static(dist,{
     dotfiles:'deny', redirect:true,
     setHeaders(res,file) {
-      if (file.startsWith(resolve(dist,'assets') + sep))
+      if (mode === 'connected' && file.startsWith(resolve(dist,'assets') + sep))
         res.set('Cache-Control','public, max-age=31536000, immutable')
     }
   }))
